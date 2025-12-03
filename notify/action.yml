@@ -1,0 +1,17 @@
+name: Send Notification
+description: Sends alerts (e.g., to Slack)
+
+inputs:
+  slack-webhook:  # Secret webhook URL
+    required: true
+  message:  # e.g., 'Deploy succeeded!'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Notify Slack
+      uses: rtCamp/action-slack-notify@v2
+      env:
+        SLACK_WEBHOOK: ${{ inputs.slack-webhook }}
+        SLACK_MESSAGE: ${{ inputs.message }}

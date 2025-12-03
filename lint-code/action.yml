@@ -1,0 +1,21 @@
+name: Lint Code
+description: Runs linters on codebase
+
+inputs:
+  working-directory:  # e.g., './src'
+    required: true
+  lint-command:  # e.g., 'npm run lint'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install dependencies
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci  # Or yarn/pip, customize based on lang
+      shell: bash
+
+    - name: Run lint
+      working-directory: ${{ inputs.working-directory }}
+      run: ${{ inputs.lint-command }}
+      shell: bash

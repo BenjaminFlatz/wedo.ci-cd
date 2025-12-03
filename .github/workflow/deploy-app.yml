@@ -1,0 +1,100 @@
+name: Deploy App (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      deploy-user:
+        description: 'SSH user for the deploy host'
+        required: true
+        type: string
+      deploy-host:
+        description: 'Deploy server hostname/IP'
+        required: true
+        type: string
+      deploy-path:
+        description: 'Remote path to deploy to (e.g., /opt/medusa)'
+        required: true
+        type: string
+      compose-file:
+        description: 'Name of the compose file (e.g., docker-compose.prod.yml)'
+        required: true
+        type: string
+      github-token:
+        description: 'GitHub token for Docker login'
+        required: true
+        type: string
+      actor:
+        description: 'GitHub actor (username) for Docker login'
+        required: true
+        type: string
+      deploy-commands:
+        description: 'Custom SSH commands to run on the server (multiline)'
+        required: true
+        type: string
+      health-check-url:
+        description: 'Optional URL for health check (e.g., http://deploy-host/medusa/health)'
+        required: false
+        type: string
+      health-check-retries:
+        description: 'Number of health check retries (default: 3)'
+        required: false
+        type: number
+        default: 3
+      files-to-copy:
+        description: 'List of files to SCP (space-separated, e.g., docker-compose.prod.yml .env)'
+        required: false
+        type: string
+        default: ''
+
+    secrets:
+      ssh-private-key:
+        description: 'SSH private key for deployment'
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.ssh-private-key }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ inputs.deploy-host }} >> ~/.ssh/known_hosts
+
+      - name: Copy files to remote server (if specified)
+        if: inputs.files-to-copy != ''
+        run: |
+          scp -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=no \
+            ${{ inputs.files-to-copy }} \
+            ${{ inputs.deploy-user }}@${{ inputs.deploy-host }}:${{ inputs.deploy-path }}/
+
+      - name: Deploy on remote server
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=no \
+            ${{ inputs.deploy-user }}@${{ inputs.deploy-host }} << 'ENDSSH'
+          cd ${{ inputs.deploy-path }}
+          echo "${{ inputs.github-token }}" | docker login ghcr.io -u ${{ inputs.actor }} --password-stdin
+          ${{ inputs.deploy-commands }}
+          ENDSSH
+
+      - name: Health check (optional)
+        if: inputs.health-check-url != ''
+        run: |
+          for i in {1..${{ inputs.health-check-retries }}}; do
+            if curl -f ${{ inputs.health-check-url }}; then
+              echo "Health check passed!"
+              exit 0
+            fi
+            echo "Health check failed (attempt $i). Retrying in 10s..."
+            sleep 10
+          done
+          echo "Health check failed after ${{ inputs.health-check-retries }} attempts!"
+          exit 1
+
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -f ~/.ssh/deploy_key

@@ -1,0 +1,22 @@
+name: Run Docker Tests
+description: Builds and runs tests in Docker
+
+inputs:
+  compose-file:  # e.g., 'docker-compose.yml'
+    required: true
+  test-commands:  # Multiline, e.g., 'docker compose run backend npm test'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build test images
+      run: docker compose -f ${{ inputs.compose-file }} build --no-cache
+      shell: bash
+
+    - name: Run tests
+      run: |
+        docker compose -f ${{ inputs.compose-file }} up -d
+        ${{ inputs.test-commands }}
+        docker compose -f ${{ inputs.compose-file }} down
+      shell: bash

@@ -1,0 +1,21 @@
+name: Security Scan (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      image:  # e.g., 'ghcr.io/your-org/backend:latest'
+        required: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ inputs.image }}
+          format: table
+          exit-code: 1  # Fail on critical/high vulns
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
